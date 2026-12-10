@@ -23,6 +23,8 @@ local bit_band                                       = bit.band
 local bit_lshift                                     = bit.lshift
 local bit_rshift                                     = bit.rshift
 
+local imagePath = "$CONTENT_632be32f-6ebd-414e-a061-d45906ae4dc6/DisplayImages/"
+
 ---Virtual displays enable the emulation of additional screens, allowing you to create fake displays in any resolution.
 sm.scrapcomputers.virtualdisplay = {}
 sm.scrapcomputers.backend.virtualDisplayCache = {}
@@ -126,7 +128,7 @@ local function drawCircle(x, y, radius, color, isFilled , drawBuffer, width, hei
     local cy = radius
 
     if isFilled then
-        scaledAdd(x - radius, y, radius * 2 + 1, 1, color, width)
+        scaledAdd(x - radius, y, radius * 2 + 1, 1, color, drawBuffer, width)
     else
         drawBuffer[coordinateToIndex(x, y + radius, width)] = color
         drawBuffer[coordinateToIndex(x, y - radius, width)] = color
@@ -226,7 +228,7 @@ local function drawRect(x, y, rWidth, rHeight, color, isFilled, drawBuffer, widt
     scaledAdd(x, y + rHeight - 1, rWidth, 1,  color, drawBuffer, width)
 end
 
-local function drawWithPoints(flatPoints, color)
+local function drawWithPoints(flatPoints, color, drawBuffer, width, height)
     local function area(points)
         local sum = 0
         local count = math_floor(#points / 2)
@@ -299,7 +301,7 @@ local function drawWithPoints(flatPoints, color)
                 end
 
                 if ear then
-                    drawTriangle({px, py, cx, cy, nx, ny, color, true})
+                    drawTriangle(px, py, cx, cy, nx, ny, color, true, drawBuffer, width, height)
 
                     table.remove(indices, i)
                     earFound = true
@@ -482,7 +484,7 @@ function sm.scrapcomputers.virtualdisplay.new(displayWidth, displayHeight)
             points[i] = round(coordinate)
         end
 
-        drawWithPoints(points, colorToID(color))
+        drawWithPoints(points, colorToID(color), drawBuffer, displayWidth, displayHeight)
 
         clearCache = true
     end
@@ -496,8 +498,8 @@ function sm.scrapcomputers.virtualdisplay.new(displayWidth, displayHeight)
         
         sm_scrapcomputers_errorHandler_assertArgument(params_font, 5, {"string", "nil"})
 
-        sm_scrapcomputers_errorHandler_assertArgument(params_maxWidth, 5, {"boolean", "nil"})
-        sm_scrapcomputers_errorHandler_assertArgument(params_wordWrappingEnabled, 5, {"boolean", "nil"})
+        sm_scrapcomputers_errorHandler_assertArgument(params_maxWidth, 6, {"integer", "nil"})
+        sm_scrapcomputers_errorHandler_assertArgument(params_wordWrappingEnabled, 7, {"boolean", "nil"})
         
         params_font = params_font or sm_scrapcomputers_fontManager_getDefaultFontName()
     
@@ -508,29 +510,23 @@ function sm.scrapcomputers.virtualdisplay.new(displayWidth, displayHeight)
         params_y = round(params_y)
         params_text = tostring(params_text)
 
-        local font, err = sm_scrapcomputers_fontManager_getFont(params_font)
         local font_width = font.fontWidth
         local font_height = font.fontHeight
         local font_charset = font.charset
         local font_errorchar = font.errorChar
-
-        if not font then
-            sm.log.error("Fatal error! Failed to get the font! Error message: "..err)
-            sm.gui.chatMessage("[#3A96DDS#3b78ffC#eeeeee]: " .. sm_scrapcomputers_languageManager_translatable("scrapcomputers.display.failed_to_find_font"))
-
-            return
-        end
 
         local xSpacing = 0
         local ySpacing = 0
 
         local i = 1
 
-        local width = params_maxWidth and round(params_maxWidth) or width
+        local width = params_maxWidth and round(params_maxWidth) or displayWidth
 
-        if not params_wordWrappingEnabled then
-            width = math.huge
+        if params_wordWrappingEnabled == false then
+            width = math_huge
         end
+
+        local colorID = colorToID(params_color or "EEEEEE")
 
         while i <= #params_text do
             local char = sm_scrapcomputers_utf8_getCharacterAt(params_text, i)
@@ -551,7 +547,9 @@ function sm.scrapcomputers.virtualdisplay.new(displayWidth, displayHeight)
                         if string_sub(row, xPosition, xPosition) == "#" then
                             local x, y = params_x + xSpacing + (xPosition - 1), params_y + ySpacing + (yPosition - 1)
 
-                            drawBuffer[coordinateToIndex(x, y, displayWidth)] = colorToID(params_color)
+                            if x >= 1 and x <= displayWidth and y >= 1 and y <= displayHeight then
+                                drawBuffer[coordinateToIndex(x, y, displayWidth)] = colorID
+                            end
                         end
                     end
 
@@ -566,15 +564,16 @@ function sm.scrapcomputers.virtualdisplay.new(displayWidth, displayHeight)
         clearCache = true
     end
 
-    output.loadImage = function (width, height, path)
+    output.loadImage = function (width, height, path, customSearch)
         sm_scrapcomputers_errorHandler_assertArgument(width, 1, {"integer"})
         sm_scrapcomputers_errorHandler_assertArgument(height, 2, {"integer"})
         sm_scrapcomputers_errorHandler_assertArgument(path, 3, {"string"})
+        sm_scrapcomputers_errorHandler_assertArgument(customSearch, 4, {"boolean", "nil"})
 
         local fileLocation = customSearch and path or imagePath..path
         sm_scrapcomputers_errorHandler_assert(sm.json.fileExists(fileLocation), 3, "Image doesnt exist")
 
-        local imageTbl = sm.json.open(fileLocation, false)
+        local imageTbl = sm.json.open(fileLocation)
         local x, y = 1, 1
         
         for i = 1, #imageTbl do
@@ -656,8 +655,9 @@ function sm.scrapcomputers.virtualdisplay.new(displayWidth, displayHeight)
     output.calcTextSize = function (text, font, maxWidth, wordWrappingEnabled, dynamicHeight)
         sm_scrapcomputers_errorHandler_assertArgument(text, 1, {"string"})
         sm_scrapcomputers_errorHandler_assertArgument(font, 2, {"string", "nil"})
-        sm_scrapcomputers_errorHandler_assertArgument(maxWidth, 1, {"integer", "nil"})
-        sm_scrapcomputers_errorHandler_assertArgument(wordWrappingEnabled, 2, {"boolean", "nil"})
+        sm_scrapcomputers_errorHandler_assertArgument(maxWidth, 3, {"integer", "nil"})
+        sm_scrapcomputers_errorHandler_assertArgument(wordWrappingEnabled, 4, {"boolean", "nil"})
+        sm_scrapcomputers_errorHandler_assertArgument(dynamicHeight, 5, {"boolean", "nil"})
 
         font = font or sm.scrapcomputers.fontManager.getDefaultFontName()
 
@@ -667,7 +667,7 @@ function sm.scrapcomputers.virtualdisplay.new(displayWidth, displayHeight)
         end
 
         wordWrappingEnabled = type(wordWrappingEnabled) == "nil" and true or wordWrappingEnabled
-        maxWidth            = maxWidth or self.data.width
+        maxWidth            = maxWidth or displayWidth
         dynamicHeight       = type(dynamicHeight) == "nil" and false or dynamicHeight
 
         local stringSize = sm.scrapcomputers.utf8.getStringSize(text)

@@ -46,14 +46,16 @@ function sm.scrapcomputers.base64.decode(data)
         b64lookup[b64chars:sub(i, i)] = i - 1
     end
 
-    b64lookup['='] = 0
-
     local output = {}
     local buffer = 0
     local bitsCollected = 0
 
     for i = 1, #data do
         local char = data:sub(i, i)
+        if char == "=" then
+            break -- Padding marks the end of the data
+        end
+
         local value = b64lookup[char]
         
         if value == nil then

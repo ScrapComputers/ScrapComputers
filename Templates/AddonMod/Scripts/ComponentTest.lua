@@ -16,8 +16,7 @@ function ComponentTest:sv_createData()
         getState = function ()
             return sm.scrapcomputers.config.getConfig("test_config").selectedOption
         end
-}
+    }
 end
 
--- Convert the class to a component
 sm.scrapcomputers.componentManager.toComponent(ComponentTest, "ComponentTest", true)

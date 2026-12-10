@@ -249,8 +249,10 @@ end
 function sm.scrapcomputers.table.reverse(tbl)
     sm.scrapcomputers.errorHandler.assertArgument(tbl, nil, {"table"})
 
-    local newTbl = sm.scrapcomputers.table.clone(tbl)
-    table.sort(newTbl, function(a,b) return a < b end)
+    local newTbl = {}
+    for index = #tbl, 1, -1 do
+        table.insert(newTbl, tbl[index])
+    end
 
     return newTbl
 end

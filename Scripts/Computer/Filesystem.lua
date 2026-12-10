@@ -53,6 +53,55 @@ local function traversePath(tbl, basePath, path)
     return current
 end
 
+---Gets the node (directory table or file content) at a path
+---@param fs Computer.Filesystem
+---@param path string
+---@return table|string|nil node
+---@return string? err
+local function getNode(fs, path)
+    local current = fs.contents
+
+    for _, dir in ipairs(normalizePath(fs.currentPath, path)) do
+        if type(current) ~= "table" then
+            return nil, "Path error: '" .. dir .. "' is not inside a directory"
+        end
+
+        current = current[dir]
+        if current == nil then
+            return nil, "Path does not exist: " .. path
+        end
+    end
+
+    return current
+end
+
+---Gets the parent directory of a path and the name of the entry inside of it
+---@param fs Computer.Filesystem
+---@param path string
+---@return table? parent
+---@return string? name
+---@return string? err
+local function getParent(fs, path)
+    local dirs = normalizePath(fs.currentPath, path)
+    local name = table.remove(dirs)
+
+    if not name then
+        return nil, nil, "Path has no file or directory name: " .. path
+    end
+
+    local current = fs.contents
+
+    for _, dir in ipairs(dirs) do
+        current = current[dir]
+
+        if type(current) ~= "table" then
+            return nil, nil, "Path error: '" .. dir .. "' is not a directory"
+        end
+    end
+
+    return current, name
+end
+
 ---Creates a new filesystem
 ---@return self
 function Filesystem:createFilesystem()
@@ -126,10 +175,11 @@ end
 function Filesystem:setCurrentPath(path)
     sm.scrapcomputers.errorHandler.assertArgument(path, nil, { "string" })
 
-    local dir, err = traversePath(self.contents, "/", path)
-    sm.scrapcomputers.errorHandler.assert(path, 0, err or (type(dir) ~= "table" and "Not a directory"))
+    local dir, err = getNode(self, path)
+    sm.scrapcomputers.errorHandler.assert(not err, nil, err)
+    sm.scrapcomputers.errorHandler.assert(type(dir) == "table", nil, "Not a directory: " .. path)
 
-    self.currentPath = path
+    self.currentPath = self:resolve(path)
 end
 
 ---Gets the current path
@@ -149,8 +199,9 @@ end
 function Filesystem:list(path)
     sm.scrapcomputers.errorHandler.assertArgument(path, nil, { "string" })
 
-    local dir, err = traversePath(self.contents, "/", path)
-    sm.scrapcomputers.errorHandler.assert(path, nil, err or (type(dir) ~= "table" and "Not a directory"))
+    local dir, err = getNode(self, path)
+    sm.scrapcomputers.errorHandler.assert(not err, nil, err)
+    sm.scrapcomputers.errorHandler.assert(type(dir) == "table", nil, "Not a directory: " .. path)
 
     local directories = {}
     local files = {}
@@ -219,11 +270,8 @@ function Filesystem:createFile(path, content)
     sm.scrapcomputers.errorHandler.assertArgument(path, 1, { "string" })
     sm.scrapcomputers.errorHandler.assertArgument(content, 2, { "string" })
 
-    local parentPath = path:match("^(.*)/[^/]+$")
-    local filename   = path:match("([^/]+)$")
-
-    local parent, err = traversePath(self.contents, self.currentPath, parentPath)
-    sm.scrapcomputers.errorHandler.assert(path, 1, err or (type(parent) ~= "table" and "Not a directory"))
+    local parent, filename, err = getParent(self, path)
+    sm.scrapcomputers.errorHandler.assert(not err, 1, err)
 
     if parent[filename] then
         sm.scrapcomputers.errorHandler.assert(false, 1, "File already exists or a directory is using that name: " .. filename)
@@ -238,11 +286,8 @@ end
 function Filesystem:createDirectory(path)
     sm.scrapcomputers.errorHandler.assertArgument(path, nil, { "string" })
 
-    local parentPath = path:match("^(.*)/[^/]+$")
-    local dirname    = path:match("([^/]+)$")
-
-    local parent, err = traversePath(self.contents, self.currentPath, parentPath)
-    sm.scrapcomputers.errorHandler.assert(path, nil, err or (type(parent) ~= "table" and "Not a directory"))
+    local parent, dirname, err = getParent(self, path)
+    sm.scrapcomputers.errorHandler.assert(not err, nil, err)
 
     if parent[dirname] then
         sm.scrapcomputers.errorHandler.assert(false, nil, "Directory already exists or a file is using that name: " .. dirname)
@@ -256,18 +301,22 @@ end
 function Filesystem:delete(path)
     sm.scrapcomputers.errorHandler.assertArgument(path, nil, { "string" })
 
-    local parentPath = path:match("^(.*)/[^/]+$")
-    local name       = path:match("([^/]+)$")
+    local parent, name, err = getParent(self, path)
+    sm.scrapcomputers.errorHandler.assert(not err, nil, err)
+    sm.scrapcomputers.errorHandler.assert(parent[name] ~= nil, nil, "File or directory does not exist: " .. name)
 
-    local parent, err = traversePath(self.contents, self.currentPath, parentPath)
-    sm.scrapcomputers.errorHandler.assert(path, nil, err or (type(parent) ~= "table" and "Not a directory"))
-
-    if not parent[name] then
-        sm.scrapcomputers.errorHandler.assert(path, nil, "File or directory does not exist: " .. name)
-    end
+    local absPath = self:resolve(path)
 
     parent[name] = nil
-    self.cachedContents[self:resolve(path)] = nil
+    self.cachedContents[absPath] = nil
+
+    -- Also drop cached contents of everything that was inside a deleted directory
+    local prefix = absPath .. "/"
+    for cachedPath in pairs(self.cachedContents) do
+        if cachedPath:sub(1, #prefix) == prefix then
+            self.cachedContents[cachedPath] = nil
+        end
+    end
 end
 
 ---Renames a file or directory
@@ -277,28 +326,19 @@ function Filesystem:rename(oldPath, newPath)
     sm.scrapcomputers.errorHandler.assertArgument(oldPath, 1, { "string" })
     sm.scrapcomputers.errorHandler.assertArgument(newPath, 2, { "string" })
 
-    local oldParentPath = oldPath:match("^(.*)/[^/]+$")
-    local oldName       = oldPath:match("([^/]+)$")
+    local oldParent, oldName, oldErr = getParent(self, oldPath)
+    sm.scrapcomputers.errorHandler.assert(not oldErr, 1, oldErr)
+    sm.scrapcomputers.errorHandler.assert(oldParent[oldName] ~= nil, 1, "File or directory does not exist: " .. oldName)
 
-    local newParentPath = newPath:match("^(.*)/[^/]+$")
-    local newName       = newPath:match("([^/]+)$")
-    
-    local oldParent, err = traversePath(self.contents, self.currentPath, oldParentPath)
-    sm.scrapcomputers.errorHandler.assert(oldPath, nil, err or (type(oldParent) ~= "table" and "Not a directory"))
-
-    if not oldParent[oldName] then
-        sm.scrapcomputers.errorHandler.assert(oldPath, 1, "File or directory does not exist: " .. oldName)
-    end
-
-    local newParent, err = traversePath(self.contents, self.currentPath, newParentPath)
-    sm.scrapcomputers.errorHandler.assert(newPath, nil, err or (type(newParent) ~= "table" and "Not a directory"))
-
-    if newParent[newName] then
-        sm.scrapcomputers.errorHandler.assert(newPath, 2, "File or directory already exists: " .. newName)
-    end
+    local newParent, newName, newErr = getParent(self, newPath)
+    sm.scrapcomputers.errorHandler.assert(not newErr, 2, newErr)
+    sm.scrapcomputers.errorHandler.assert(newParent[newName] == nil, 2, "File or directory already exists: " .. newName)
 
     newParent[newName] = oldParent[oldName]
     oldParent[oldName] = nil
+
+    -- Cached contents are keyed by absolute path and are now stale
+    self.cachedContents = {}
 end
 
 ---Checks if a path exists
@@ -333,12 +373,9 @@ end
 function Filesystem:isDirectory(path)
     sm.scrapcomputers.errorHandler.assertArgument(path, nil, { "string" })
 
-    local dir, err = traversePath(self.contents, self.currentPath, path)
-    if err then
-        return false
-    end
+    local node = getNode(self, path)
 
-    return type(dir) == "table"
+    return type(node) == "table"
 end
 
 ---Checks if a path is a file
@@ -347,7 +384,9 @@ end
 function Filesystem:isFile(path)
     sm.scrapcomputers.errorHandler.assertArgument(path, nil, { "string" })
 
-    return not self:isDirectory(path)
+    local node = getNode(self, path)
+
+    return node ~= nil and type(node) ~= "table"
 end
 
 ---Writes data to a file, creating it if it doesn't exist (unless specified otherwise)
@@ -363,15 +402,15 @@ function Filesystem:writeToFile(path, data, createIfNotExists)
 
     if not self:exists(path) then
         if createIfNotExists then
-            local parentPath = path:match("^(.*)/[^/]+$")
-            if parentPath then
-                local createDirPath = "/"
-                for part in parentPath:gmatch("[^/]+") do
-                    createDirPath = createDirPath .. part
+            local dirs = normalizePath(self.currentPath, path)
+            table.remove(dirs) -- The file name
 
-                    if not self:exists(createDirPath) then
-                        self:createDirectory(createDirPath)
-                    end
+            local createDirPath = ""
+            for _, part in ipairs(dirs) do
+                createDirPath = createDirPath .. "/" .. part
+
+                if not self:exists(createDirPath) then
+                    self:createDirectory(createDirPath)
                 end
             end
             
@@ -380,11 +419,9 @@ function Filesystem:writeToFile(path, data, createIfNotExists)
             sm.scrapcomputers.errorHandler.assert(path, 1, "File does not exist: " .. path)
         end
     else
-        local parentPath = path:match("^(.*)/[^/]+$")
-        local filename   = path:match("([^/]+)$")
-
-        local parent, err = traversePath(self.contents, self.currentPath, parentPath)
-        sm.scrapcomputers.errorHandler.assert(path, 1, err or (type(parent) ~= "table" and "Not a directory"))
+        local parent, filename, err = getParent(self, path)
+        sm.scrapcomputers.errorHandler.assert(not err, 1, err)
+        sm.scrapcomputers.errorHandler.assert(type(parent[filename]) ~= "table", 1, "Path is a directory: " .. path)
 
         parent[filename] = TextCodec:encode(data, self.isEncrypted, self.password)
         self.cachedContents[self:resolve(path)] = data

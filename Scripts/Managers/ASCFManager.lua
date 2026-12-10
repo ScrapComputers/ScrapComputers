@@ -390,7 +390,7 @@ function ascfManager.drawTextSafe(display, xOffset, yOffset, text, fontName, col
     sm_scrapcomputers_errorHandler_assertArgument(colorToggled, 8, { "boolean", "nil" })
 
     colorToggled = type(colorToggled) == "nil" and true or colorToggled
-    rotation = math_rad(rotation) or 0
+    rotation = math_rad(rotation or 0)
 
     sm_scrapcomputers_ascfManager_drawText(display, xOffset, yOffset, text, fontName, color, rotation, fontSize,
         colorToggled)

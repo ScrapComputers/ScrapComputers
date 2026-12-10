@@ -62,7 +62,7 @@ function sm.scrapcomputers.audio.getIssuesWithParams(name, params)
     local existingAudioParams = sm.scrapcomputers.audio.getAvailableParams(name)
     local issuesTable = {hasNoParamsUsableIssue = false, issues = {}}
     
-    if not existingAudioParams then
+    if not existingAudioParams or sm.scrapcomputers.table.getTableSize(existingAudioParams) == 0 then
         if sm.scrapcomputers.table.getTableSize(params) > 0 then
             issuesTable.hasNoParamsUsableIssue = true
             return issuesTable

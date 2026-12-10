@@ -224,7 +224,6 @@ function sm.scrapcomputers.nbs.createPlayer(nbsData, speaker)
 
         local layer = player.noteBlockOrder[math.floor(self.tick)]
         self.tick = self.tick + self.actualTempo -- scale tempo to 40 TPS
-        print(self.tick)
         if layer then
             for _, block in pairs(layer) do
                 local instrument = instrumentTable[block.instrument]
@@ -252,7 +251,7 @@ function sm.scrapcomputers.nbs.createPlayer(nbsData, speaker)
     end
 
     function player:stop()
-        sm.scrapcomputers.errorHandler.assert(not self.playing, nil, "Please call NBSPlayer:start before trying to stop again!")
+        sm.scrapcomputers.errorHandler.assert(self.playing, nil, "Please call NBSPlayer:start before trying to stop again!")
 
         self.playing = false
     end

@@ -53,8 +53,8 @@ function SpeakerClass:sv_createData()
             sm.scrapcomputers.errorHandler.assertArgument(note, 2, {"integer"})
             sm.scrapcomputers.errorHandler.assertArgument(durationTicks, 3, {"integer", "nil"})
             
-            sm.scrapcomputers.errorHandler.assert(durationTicks > 0, nil, "bad argument #3, Expected higher number than 0")
-            sm.scrapcomputers.errorHandler.assert(note <= 9 and note >= 0, nil, "bad argument #1, Out of bounds! (0 to 10!)")
+            sm.scrapcomputers.errorHandler.assert(durationTicks == nil or durationTicks > 0, nil, "bad argument #3, Expected higher number than 0")
+            sm.scrapcomputers.errorHandler.assert(note <= 9 and note >= 0, nil, "bad argument #2, Out of bounds! (0 to 9)")
 
             table.insert(self.sv.buffer, {"ScrapComputers - AUDIO" .. sm.scrapcomputers.toString(note), durationTicks or 40, {pitch = pitch}})
         end,

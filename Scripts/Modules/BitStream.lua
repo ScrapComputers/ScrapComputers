@@ -24,7 +24,7 @@ function sm.scrapcomputers.bitstream:writeBits(value, numBits)
     for i = numBits - 1, 0, -1 do
         local byteIndex = math.floor(self.bitPos / 8) + 1
         local bitOffset = self.bitPos % 8
-        local bitToWrite = bit.band(bit.rshift(value, i), 1)
+        local bitToWrite = math.floor(value / 2^i) % 2
 
         self.data[byteIndex] = self.data[byteIndex] or 0
         self.data[byteIndex] = bit.bor(self.data[byteIndex], bit.lshift(bitToWrite, 7 - bitOffset))
@@ -40,7 +40,7 @@ function sm.scrapcomputers.bitstream:readBits(numBits)
         local bitOffset = self.bitPos % 8
         local bitValue = bit.band(bit.rshift(self.data[byteIndex], 7 - bitOffset), 1)
 
-        value = bit.bor(value, bit.lshift(bitValue, i))
+        value = value + bitValue * 2^i
         self.bitPos = self.bitPos + 1
     end
     return value
@@ -52,8 +52,7 @@ function sm.scrapcomputers.bitstream:writeUIntBE(value, numBits)
     local numBytes = math.floor(numBits / 8)
     for i = 0, numBytes - 1 do
         local shift = (numBytes - i - 1) * 8
-        local byte = bit.band(bit.rshift(value, shift), 0xFF)
-        self:writeByte(byte)
+        self:writeByte(math.floor(value / 2^shift) % 256)
     end
 end
 
@@ -61,8 +60,7 @@ function sm.scrapcomputers.bitstream:writeUIntLE(value, numBits)
     local numBytes = math.floor(numBits / 8)
     for i = 0, numBytes - 1 do
         local shift = i * 8
-        local byte = bit.band(bit.rshift(value, shift), 0xFF)
-        self:writeByte(byte)
+        self:writeByte(math.floor(value / 2^shift) % 256)
     end
 end
 
@@ -71,9 +69,7 @@ function sm.scrapcomputers.bitstream:readUIntBE(numBits)
     local value = 0
     local numBytes = math.floor(numBits / 8)
     for i = 0, numBytes - 1 do
-        local byte = self:readByte()
-        local shift = (numBytes - i - 1) * 8
-        value = bit.bor(value, bit.lshift(byte, shift))
+        value = value * 256 + self:readByte()
     end
     return value
 end
@@ -82,36 +78,32 @@ function sm.scrapcomputers.bitstream:readUIntLE(numBits)
     local value = 0
     local numBytes = math.floor(numBits / 8)
     for i = 0, numBytes - 1 do
-        local byte = self:readByte()
-        local shift = i * 8
-        value = bit.bor(value, bit.lshift(byte, shift))
+        value = value + self:readByte() * 2^(i * 8)
     end
     return value
 end
 
 -- Writing a signed integer
 function sm.scrapcomputers.bitstream:writeIntBE(value, numBits)
-    if value < 0 then value = value + bit.lshift(1, numBits) end
+    if value < 0 then value = value + 2^numBits end
     self:writeUIntBE(value, numBits)
 end
 
 function sm.scrapcomputers.bitstream:writeIntLE(value, numBits)
-    if value < 0 then value = value + bit.lshift(1, numBits) end
+    if value < 0 then value = value + 2^numBits end
     self:writeUIntLE(value, numBits)
 end
 
--- Reading a signed integer in Big Endian
+-- Reading a signed integer
 function sm.scrapcomputers.bitstream:readIntBE(numBits)
     local value = self:readUIntBE(numBits)
-    local maxVal = bit.lshift(1, numBits - 1)
-    if value >= maxVal then value = value - bit.lshift(1, numBits) end
+    if value >= 2^(numBits - 1) then value = value - 2^numBits end
     return value
 end
 
 function sm.scrapcomputers.bitstream:readIntLE(numBits)
     local value = self:readUIntLE(numBits)
-    local maxVal = bit.lshift(1, numBits - 1)
-    if value >= maxVal then value = value - bit.lshift(1, numBits) end
+    if value >= 2^(numBits - 1) then value = value - 2^numBits end
     return value
 end
 
@@ -137,32 +129,55 @@ function sm.scrapcomputers.bitstream:readBytes(numBytes)
     return table.concat(bytes)
 end
 
+-- IEEE 754 binary32
 local function floatToBytes(value)
-    local sign = 0
-    if value < 0 then
-        sign = 1
-        value = -value
+    local bits
+
+    if value ~= value then
+        bits = 0x7FC00000
+    else
+        local sign = (value < 0 or (value == 0 and 1 / value < 0)) and 1 or 0
+        value = math.abs(value)
+
+        local exponent, mantissa
+
+        if value == math.huge then
+            exponent, mantissa = 255, 0
+        elseif value == 0 then
+            exponent, mantissa = 0, 0
+        else
+            local m, e = math.frexp(value)
+            exponent = e + 126
+
+            if exponent <= 0 then
+                -- Denormal
+                exponent = 0
+                mantissa = math.floor(math.ldexp(value, 149) + 0.5)
+            else
+                mantissa = math.floor((m * 2 - 1) * 2^23 + 0.5)
+            end
+        end
+
+        -- A mantissa that rounded up to 2^23 carries into the exponent, which is correct (including overflow to infinity)
+        bits = sign * 2^31 + exponent * 2^23 + mantissa
     end
 
-    local mantissa, exponent = math.frexp(value)
-    mantissa = (mantissa * 2 - 1) * math.ldexp(0.5, 24)
-    exponent = exponent + 126
-
-    local b1 = bit.bor(bit.lshift(sign, 7), bit.rshift(exponent, 1))
-    local b2 = bit.bor(bit.lshift(bit.band(exponent, 1), 7), bit.rshift(mantissa, 16))
-    local b3 = bit.band(bit.rshift(mantissa, 8), 0xFF)
-    local b4 = bit.band(mantissa, 0xFF)
-
-    return b1, b2, b3, b4
+    return math.floor(bits / 2^24), math.floor(bits / 2^16) % 256, math.floor(bits / 2^8) % 256, bits % 256
 end
 
 local function bytesToFloat(b1, b2, b3, b4)
-    local sign = bit.rshift(b1, 7)
-    local exponent = bit.band(bit.lshift(b1, 1), 0xFF) + bit.rshift(b2, 7) - 127
-    local mantissa = bit.bor(bit.lshift(bit.band(b2, 0x7F), 16), bit.lshift(b3, 8), b4) + math.ldexp(1, 23)
-    local value = math.ldexp(mantissa, exponent - 23)
-    if sign == 1 then value = -value end
-    return value
+    local sign = b1 >= 128 and -1 or 1
+    local exponent = (b1 % 128) * 2 + math.floor(b2 / 128)
+    local mantissa = (b2 % 128) * 65536 + b3 * 256 + b4
+
+    if exponent == 255 then
+        if mantissa == 0 then return sign * math.huge end
+        return 0 / 0
+    elseif exponent == 0 then
+        return sign * math.ldexp(mantissa, -149)
+    end
+
+    return sign * math.ldexp(mantissa + 2^23, exponent - 150)
 end
 
 function sm.scrapcomputers.bitstream:writeFloatBE(value)
@@ -230,7 +245,7 @@ function sm.scrapcomputers.bitstream:readUIntVLE()
     local byte
     repeat
         byte = self:readByte()
-        result = bit.bor(result, bit.lshift(bit.band(byte, 0x7F), shift))
+        result = result + bit.band(byte, 0x7F) * 2^shift
         shift = shift + 7
     until bit.band(byte, 0x80) == 0
     return result
@@ -248,7 +263,7 @@ function sm.scrapcomputers.bitstream:readUIntVBE()
     local shift = 0
     for i = #bytes, 1, -1 do
         local b = bit.band(bytes[i], 0x7F)
-        result = bit.bor(result, bit.lshift(b, shift))
+        result = result + b * 2^shift
         shift = shift + 7
     end
     return result
@@ -276,57 +291,63 @@ function sm.scrapcomputers.bitstream:writeIntVBE(value)
     self:writeUIntVBE(zz)
 end
 
+-- IEEE 754 binary64
 local function doubleToBytes(value)
-    local sign = 0
-    if value < 0 then
-        sign = 1
-        value = -value
+    if value ~= value then
+        return 0x7F, 0xF8, 0, 0, 0, 0, 0, 0
     end
 
-    local mantissa, exponent = math.frexp(value)
-    if value == 0 then
-        return 0, 0, 0, 0, 0, 0, 0, 0
-    end
+    local sign = (value < 0 or (value == 0 and 1 / value < 0)) and 1 or 0
+    value = math.abs(value)
 
-    -- Normalize
-    exponent = exponent + 1022
-    mantissa = (mantissa * 2 - 1) * math.ldexp(1, 52)
+    local exponent, mantissa
+
+    if value == math.huge then
+        exponent, mantissa = 2047, 0
+    elseif value == 0 then
+        exponent, mantissa = 0, 0
+    else
+        local m, e = math.frexp(value)
+        exponent = e + 1022
+
+        if exponent <= 0 then
+            -- Denormal
+            exponent = 0
+            mantissa = math.ldexp(value, 1074)
+        else
+            mantissa = (m * 2 - 1) * 2^52
+        end
+    end
 
     local hiMant = math.floor(mantissa / 2^32)
-    local loMant = math.floor(mantissa % 2^32)
+    local loMant = mantissa - hiMant * 2^32
 
-    local b1 = bit.bor(bit.lshift(sign, 7), bit.rshift(exponent, 4))
-    local b2 = bit.bor(bit.lshift(bit.band(exponent, 0xF), 4), bit.rshift(hiMant, 24))
-    local b3 = bit.band(bit.rshift(hiMant, 16), 0xFF)
-    local b4 = bit.band(bit.rshift(hiMant, 8), 0xFF)
-    local b5 = bit.band(hiMant, 0xFF)
-    local b6 = bit.band(bit.rshift(loMant, 24), 0xFF)
-    local b7 = bit.band(bit.rshift(loMant, 16), 0xFF)
-    local b8 = bit.band(bit.rshift(loMant, 8), 0xFF)
-
-    return b1, b2, b3, b4, b5, b6, b7, bit.band(loMant, 0xFF)
+    return
+        sign * 128 + math.floor(exponent / 16),
+        (exponent % 16) * 16 + math.floor(hiMant / 65536),
+        math.floor(hiMant / 256) % 256,
+        hiMant % 256,
+        math.floor(loMant / 2^24),
+        math.floor(loMant / 65536) % 256,
+        math.floor(loMant / 256) % 256,
+        loMant % 256
 end
 
 local function bytesToDouble(b1, b2, b3, b4, b5, b6, b7, b8)
-    local sign = bit.rshift(b1, 7)
-    local exponent = bit.band(b1, 0x7F) * 16 + bit.rshift(b2, 4)
-    local hiMant = bit.band(b2, 0x0F)
-    hiMant = bit.bor(bit.lshift(hiMant, 24), bit.lshift(b3, 16), bit.lshift(b4, 8), b5)
-    local loMant = bit.bor(bit.lshift(b6, 24), bit.lshift(b7, 16), bit.lshift(b8, 8), 0)
+    local sign = b1 >= 128 and -1 or 1
+    local exponent = (b1 % 128) * 16 + math.floor(b2 / 16)
+    local hiMant = (b2 % 16) * 65536 + b3 * 256 + b4
+    local loMant = b5 * 2^24 + b6 * 65536 + b7 * 256 + b8
+    local mantissa = hiMant * 2^32 + loMant
 
-    if exponent == 0 and hiMant == 0 and loMant == 0 then
-        return 0.0
+    if exponent == 2047 then
+        if mantissa == 0 then return sign * math.huge end
+        return 0 / 0
+    elseif exponent == 0 then
+        return sign * math.ldexp(mantissa, -1074)
     end
 
-    exponent = exponent - 1023
-    local mantissa = hiMant * 2^(-20) + loMant * 2^(-52)
-    local value = math.ldexp(1 + mantissa, exponent)
-
-    if sign == 1 then
-        value = -value
-    end
-
-    return value
+    return sign * math.ldexp(mantissa + 2^52, exponent - 1075)
 end
 
 function sm.scrapcomputers.bitstream:writeDoubleBE(value)

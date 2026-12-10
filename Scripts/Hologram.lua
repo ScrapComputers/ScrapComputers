@@ -364,6 +364,10 @@ function HologramClass:sv_onPowerLoss()
             self:sv_deleteObject(index)
         end
     end
+
+    -- Objects are no longer visible, so they must not be returned by getObject anymore
+    self.sv.rawObjects = {}
+    self.sv.pendingObjects = {}
 end
 
 function HologramClass:server_onCreate()

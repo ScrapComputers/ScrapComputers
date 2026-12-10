@@ -15,7 +15,7 @@ function sm.scrapcomputers.color.random(from, to)
     local Green = math.random(from, to)
     local Blue = math.random(from, to)
     
-    return sm.color.new(Red, Green, Blue)
+    return sm.color.new(Red / 255, Green / 255, Blue / 255)
 end
 
 ---Creates a random color from 0 to 1

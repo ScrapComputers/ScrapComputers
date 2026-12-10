@@ -7,7 +7,7 @@ ToolTest = class()
 local function environmentHook(self)
     return {
         sc = {
-            getTest = function () return sm.scrapcomputers.componentManager.getComponents("ComponentTest", self.interactable, true) end
+            getTest = function () return sm.scrapcomputers.componentManager.getComponentsSimplified("ComponentTest", self.interactable) end
         }
     }
 end

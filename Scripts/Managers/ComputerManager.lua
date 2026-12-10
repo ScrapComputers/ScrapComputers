@@ -74,7 +74,8 @@ end
 
 ---Forcefully syncs the filesystem to the computer to update it. Not calling this means it won't
 ---be synced with the computer's storage or clients til a sync event with the filesystem happens!
-function sm.scrapcomputers.computerManager:forceSyncFilesystem()
+---@param id integer ID of a comptuer.
+function sm.scrapcomputers.computerManager:forceSyncFilesystem(id)
     sm.scrapcomputers.errorHandler.sandboxAssert(true)
     sm.scrapcomputers.errorHandler.assertArgument(id, nil, {"integer"})
 

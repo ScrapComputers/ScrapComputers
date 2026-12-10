@@ -52,7 +52,8 @@ end
 function GeneratorClass:server_onCreate()
     self.sv = {
         totalPower = 0,
-        usedPower = 0
+        usedPower = 0,
+        handlePos = 0.01
     }
 
     local handlePos = self.storage:load()

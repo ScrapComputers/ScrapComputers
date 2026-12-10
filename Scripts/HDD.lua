@@ -25,7 +25,7 @@ function HDDClass:server_onCreate()
     end
 
     -- This is DANGEROUS but for backwards compatability i have to do this
-    if not storage.__hddUpdateReceived then
+    if type(storage) ~= "table" or not storage.__hddUpdateReceived then
         storage = {
             __hddUpdateReceived = true,
             version = 1,
@@ -54,7 +54,12 @@ end
 function HDDClass:sv_createData()
     return {
         load = function ()
-            return sm.scrapcomputers.table.clone(self.sv.storage.data)
+            local data = self.sv.storage.data
+            if type(data) == "table" then
+                return sm.scrapcomputers.table.clone(data)
+            end
+
+            return data
         end,
 
         save = function (data)
@@ -63,9 +68,12 @@ function HDDClass:sv_createData()
                 sm.scrapcomputers.errorHandler.assert(sm.scrapcomputers.json.isSafe(data), nil, "Cannot save data! Data contains invalid value types!")
             end
 
-            self.storage:save(data)
+            if type(data) == "table" then
+                data = sm.scrapcomputers.table.clone(data)
+            end
 
-            self.sv.storage.data = sm.scrapcomputers.table.clone(data)
+            self.sv.storage.data = data
+            self.storage:save(sm.scrapcomputers.sharedTable:getRawContents(self.sv.storage))
             sm.scrapcomputers.sharedTable:forceSyncProperty(self.sv.storage, "data")
         end
     }

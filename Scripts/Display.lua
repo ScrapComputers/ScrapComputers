@@ -606,7 +606,7 @@ function DisplayClass:sv_createData()
             if text ~= "" then
                 color = color or "EEEEEE"
                 maxWidth = maxWidth or data_width
-                wordWrappingEnabled = type(wordWrappingEnabled) == "boolean" and wordWrappingEnabled or true
+                wordWrappingEnabled = type(wordWrappingEnabled) == "nil" and true or wordWrappingEnabled
 
                 dataIndex = dataIndex + 1
                 dataBuffer[dataIndex] = 7
@@ -1278,7 +1278,7 @@ function DisplayClass:cl_setColorThreshold(param)
 end
 
 function DisplayClass:cl_setTouchState(param)
-    if param and not self.data.isAircraftDisplay then
+    if type(param) == "boolean" and not self.data.isAircraftDisplay then
         self.cl.display.touchAllowed = param
     end
 end

@@ -10,8 +10,6 @@ local math_floor = math.floor
 local bit_bor = bit.bor
 local bit_lshift = bit.lshift
 
-local sm_terrainpp_getColorAt = sm.terrainpp and sm.terrainpp.getColorAt or nil
-
 ---@class CameraClass : ShapeClass
 CameraClass = class()
 CameraClass.maxParentCount = -1
@@ -170,26 +168,16 @@ local function getObjCol(raycastResult, advanced)
                 local x, y = -1, -1
 
                 for _ = 1, 25 do
-                    local fColor
+                    local wp = sm_vec3_new(x, y, 0) + pointWorld
+                    local k = formatVec(wp)
 
-                    if sm_terrainpp_getColorAt and rtype == "terrainSurface" then
-                        fColor = sm_terrainpp_getColorAt(
-                            x + pointWorld.x,
-                            y + pointWorld.y
-                        ) or groundColor
-                    else
-                        local wp = sm_vec3_new(x, y, 0) + pointWorld
-                        local k = formatVec(wp)
-
-                        local m = groundMaterialCache[k]
-                        if not m then
-                            m = sm_physics_getGroundMaterial(wp)
-                            groundMaterialCache[k] = m
-                        end
-
-                        fColor = materialsTable[m] or groundColor
+                    local m = groundMaterialCache[k]
+                    if not m then
+                        m = sm_physics_getGroundMaterial(wp)
+                        groundMaterialCache[k] = m
                     end
 
+                    local fColor = materialsTable[m] or groundColor
                     ar = ar + fColor.r
                     ag = ag + fColor.g
                     ab = ab + fColor.b
@@ -242,7 +230,7 @@ end
 local function makeSafe(result)
     local userData = getUserdata(result)
     local color = userData and userData:getColor()
-    local material = result.type == "terrainSurface" or result.type == "terrainAsset" and sm.physics.getGroundMaterial(result.pointWorld)
+    local material = (result.type == "terrainSurface" or result.type == "terrainAsset") and sm.physics.getGroundMaterial(result.pointWorld) or false
 
     return {
         directionWorld = result.directionWorld,
@@ -747,8 +735,8 @@ function CameraClass:sv_createData()
         -- Sets the shadow range. The bigger the range, the further away that shadows are able to be recognised from things blocking the sun at a cost of performance.
         ---@param shadowRange integer The range to set it to
         setShadowRange = function(shadowRange)
-            sm_scrapcomputers_errorHandler_assertArgument(range, nil, {"integer"})
-            assert(range > 0, "bad argument #1, range must be above 0")
+            sm_scrapcomputers_errorHandler_assertArgument(shadowRange, nil, {"integer"})
+            assert(shadowRange > 0, "bad argument #1, shadowRange must be above 0")
 
             self.drawData.shadowRange = shadowRange
             self.sv.drawDataUpdate = true
@@ -834,7 +822,7 @@ end
 
 function CameraClass:sv_customDraw(rays, coordinateTbl, drawer, threshold, width, height, displayId, drawPixel)
     local xOffset = self.drawData.xOffset
-    local yOffset = self.drawData.xOffset
+    local yOffset = self.drawData.yOffset
     
     local pixelCount = #rays
     local isUnsafeENV = sm.scrapcomputers.config.getConfig("scrapcomputers.computer.safe_or_unsafe_env").selectedOption == 2

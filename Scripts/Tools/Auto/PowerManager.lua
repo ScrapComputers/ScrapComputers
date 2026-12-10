@@ -189,6 +189,7 @@ function PowerManagerClass:server_onFixedUpdate()
 
             klass.sv.hasPower = hasPower
             klass.sv.totalPPTNeeded = pptNeeded
+            klass.sv.receivingPower = pptNeeded > 0 and generatedActual or 0
             if not hasPower and klass.sv.wasPowered then
                 for _, child in pairs(allChilds) do
                     if child:getType() == "scripted" then

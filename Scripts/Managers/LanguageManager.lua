@@ -15,12 +15,13 @@ end
 -- Gets the total loaded languages and returns the amount
 ---@return integer totalLanguages The total amount of loaded languages
 function sm.scrapcomputers.languageManager.getTotalLanguages()
-    return #sm.scrapcomputers.languageManager.languages
+    return sm.scrapcomputers.table.getTableSize(sm.scrapcomputers.languageManager.languages)
 end
 
 -- Reloads all languages
 function sm.scrapcomputers.languageManager.reloadLanguages()
     sm.scrapcomputers.languageManager.languages = {}
+    sm.scrapcomputers.languageManager.lastConfigOption = nil
 
     local config = sm.scrapcomputers.config.getConfig("scrapcomputers.global.selectedLanguage")
     config.options = {"Automatic"}
@@ -28,7 +29,7 @@ function sm.scrapcomputers.languageManager.reloadLanguages()
         local path = "$CONTENT_" .. language[1] .. "/Gui/Language/" .. language[2] .. "/scrapcomputers.json"
 
         if not sm.json.fileExists(path) then
-            sm.scrapcomputers.logger.warning("LanguageManager.lua", "Cannot find a language! Path: \"" .. path .. "\"")
+            sm.scrapcomputers.logger.warn("LanguageManager.lua", "Cannot find a language! Path: \"" .. path .. "\"")
             goto continue
         end
 
@@ -94,13 +95,15 @@ function sm.scrapcomputers.languageManager.getSelectedLanguage()
         return "English"
     end
 
-    if config.selectedOption == 1 then
-        sm.scrapcomputers.languageManager.autoDetectLanguage()
-        return sm.scrapcomputers.languageManager.currentLanguage
-    end
+    -- Only re-apply the config when it changed, so setSelectedLanguage persists.
+    if sm.scrapcomputers.languageManager.lastConfigOption ~= config.selectedOption then
+        sm.scrapcomputers.languageManager.lastConfigOption = config.selectedOption
 
-    if sm.scrapcomputers.languageManager.currentLanguage ~= data then
-        sm.scrapcomputers.languageManager.currentLanguage = data
+        if config.selectedOption == 1 then
+            sm.scrapcomputers.languageManager.autoDetectLanguage()
+        else
+            sm.scrapcomputers.languageManager.currentLanguage = data
+        end
     end
 
     return sm.scrapcomputers.languageManager.currentLanguage
