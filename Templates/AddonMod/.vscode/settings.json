@@ -1,8 +1,7 @@
 {
     "Lua.runtime.version": "LuaJIT",
     "Lua.workspace.library": [
-        "sm.lua",
-        "moddatabase.lua"
+        "sm.lua"
     ],
     "Lua.diagnostics.disable": [
         "duplicate-set-field",
@@ -14,7 +13,13 @@
         "undefined-global",
         "param-type-mismatch",
         "inject-field",
-        "missing-parameter"
+        "missing-parameter",
+        "assign-type-mismatch",
+        "redefined-local",
+        "cast-local-type",
+        "redundant-return-value",
+        "missing-return",
+        "return-type-mismatch"
     ],
     "files.associations": {
         "*.layout": "xml",

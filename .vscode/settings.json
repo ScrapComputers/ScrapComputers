@@ -1,8 +1,7 @@
 {
     "Lua.runtime.version": "LuaJIT",
     "Lua.workspace.library": [
-        "sm.lua",
-        "moddatabase.lua"
+        "sm.lua"
     ],
     "Lua.diagnostics.disable": [
         "duplicate-set-field",

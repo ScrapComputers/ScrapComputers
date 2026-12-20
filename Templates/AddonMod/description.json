@@ -3,9 +3,9 @@
    "custom_icons" : false,
    "description" : "This mod doesn't have a description",
    "localId" : "130f6849-466b-4507-8df9-bf98c28829ee",
-   "name" : "SC Addon Testing",
+   "name" : "SC Addon Test Mod",
    "type" : "Blocks and Parts",
-   "version" : 1,
+   "version" : 2,
    "dependencies" : [
       {
          "fileId" : 3269912087,
