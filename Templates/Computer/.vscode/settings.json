@@ -1,7 +1,7 @@
 {
     "Lua.runtime.version": "LuaJIT",
     "Lua.workspace.library": [
-        "SC.lua",
+        "ScrapComputers.lua",
         "SM.lua"
     ],
     "Lua.diagnostics.disable": [
